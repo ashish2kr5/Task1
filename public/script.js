@@ -4,9 +4,12 @@ const emptyState = document.querySelector("#empty-state");
 const formMessage = document.querySelector("#form-message");
 const taskCounter = document.querySelector("#task-counter");
 const refreshButton = document.querySelector("#refresh-button");
+const API_BASE = window.location.protocol === "file:" ? "http://localhost:3000/api" : "/api";
+const LOCAL_STORAGE_KEY = "todo-list-tasks";
+let useLocalStorage = false;
 
 async function apiRequest(url, options = {}) {
-  const response = await fetch(url, {
+  const response = await fetch(`${API_BASE}${url}`, {
     headers: { "Content-Type": "application/json" },
     ...options
   });
@@ -21,6 +24,82 @@ async function apiRequest(url, options = {}) {
   }
 
   return response.json();
+}
+
+function readLocalTasks() {
+  return JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]");
+}
+
+function writeLocalTasks(tasks) {
+  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tasks));
+}
+
+function createTaskId() {
+  if (window.crypto && window.crypto.randomUUID) {
+    return window.crypto.randomUUID();
+  }
+
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+async function getTasks() {
+  if (useLocalStorage) {
+    return readLocalTasks();
+  }
+
+  try {
+    return await apiRequest("/tasks");
+  } catch (error) {
+    useLocalStorage = true;
+    return readLocalTasks();
+  }
+}
+
+async function createTask(task) {
+  if (useLocalStorage) {
+    const tasks = readLocalTasks();
+    const newTask = {
+      id: createTaskId(),
+      name: String(task.name || "").trim(),
+      description: String(task.description || "").trim(),
+      completed: false,
+      createdAt: new Date().toISOString()
+    };
+
+    tasks.unshift(newTask);
+    writeLocalTasks(tasks);
+    return newTask;
+  }
+
+  return apiRequest("/tasks", {
+    method: "POST",
+    body: JSON.stringify(task)
+  });
+}
+
+async function updateTask(id, completed) {
+  if (useLocalStorage) {
+    const tasks = readLocalTasks().map((task) =>
+      task.id === id ? { ...task, completed } : task
+    );
+    writeLocalTasks(tasks);
+    return;
+  }
+
+  return apiRequest(`/tasks/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ completed })
+  });
+}
+
+async function removeTask(id) {
+  if (useLocalStorage) {
+    const tasks = readLocalTasks().filter((task) => task.id !== id);
+    writeLocalTasks(tasks);
+    return;
+  }
+
+  return apiRequest(`/tasks/${id}`, { method: "DELETE" });
 }
 
 function setMessage(message, isError = false) {
@@ -68,7 +147,7 @@ function renderTasks(tasks) {
 
 async function loadTasks() {
   try {
-    const tasks = await apiRequest("/api/tasks");
+    const tasks = await getTasks();
     renderTasks(tasks);
   } catch (error) {
     setMessage(error.message, true);
@@ -83,11 +162,13 @@ async function addTask(event) {
     description: data.get("description")
   };
 
+  if (!String(task.name || "").trim()) {
+    setMessage("Task name is required.", true);
+    return;
+  }
+
   try {
-    await apiRequest("/api/tasks", {
-      method: "POST",
-      body: JSON.stringify(task)
-    });
+    await createTask(task);
 
     form.reset();
     setMessage("Task added.");
@@ -99,10 +180,7 @@ async function addTask(event) {
 
 async function toggleTask(id, completed) {
   try {
-    await apiRequest(`/api/tasks/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ completed })
-    });
+    await updateTask(id, completed);
     await loadTasks();
   } catch (error) {
     setMessage(error.message, true);
@@ -111,7 +189,7 @@ async function toggleTask(id, completed) {
 
 async function deleteTask(id) {
   try {
-    await apiRequest(`/api/tasks/${id}`, { method: "DELETE" });
+    await removeTask(id);
     setMessage("Task deleted.");
     await loadTasks();
   } catch (error) {
