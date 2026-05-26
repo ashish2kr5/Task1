@@ -49,6 +49,7 @@ app.get("/api/tasks", async (req, res) => {
     const tasks = await readTasks();
     res.json(tasks);
   } catch (error) {
+    console.error("Unable to load tasks:", error);
     res.status(500).json({ message: "Unable to load tasks." });
   }
 });
@@ -75,6 +76,7 @@ app.post("/api/tasks", async (req, res) => {
     await writeTasks(tasks);
     res.status(201).json(task);
   } catch (error) {
+    console.error("Unable to add task:", error);
     res.status(500).json({ message: "Unable to add task." });
   }
 });
@@ -95,6 +97,7 @@ app.patch("/api/tasks/:id", async (req, res) => {
     await writeTasks(tasks);
     res.json(task);
   } catch (error) {
+    console.error("Unable to update task:", error);
     res.status(500).json({ message: "Unable to update task." });
   }
 });
@@ -111,6 +114,7 @@ app.delete("/api/tasks/:id", async (req, res) => {
     await writeTasks(nextTasks);
     res.status(204).send();
   } catch (error) {
+    console.error("Unable to delete task:", error);
     res.status(500).json({ message: "Unable to delete task." });
   }
 });
